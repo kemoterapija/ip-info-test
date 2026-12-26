@@ -1,7 +1,6 @@
 
 const express = require("express");
 const { Pool } = require("pg");
-const net = require("net");
 const crypto = require("crypto");
 
 const app = express();
@@ -23,8 +22,8 @@ async function initializeDatabase() {
   await db.query(`
     CREATE TABLE IF NOT EXISTS visits (
       id BIGSERIAL PRIMARY KEY,
-      ip INET NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      consent BOOLEAN NOT NULL DEFAULT TRUE
     )
   `);
 }
@@ -113,7 +112,7 @@ document.getElementById("decline").onclick = () => {
   `);
 });
 
-// Evidentiranje uz saglasnost
+// Evidentiranje saglasnosti
 app.post("/record", async (req, res) => {
   if (req.body?.consent !== true) {
     return res.status(400).json({
@@ -121,40 +120,23 @@ app.post("/record", async (req, res) => {
     });
   }
 
-  // Ne vjerovati X-Forwarded-For zaglavlju
-  // bez pravilno konfigurisanog proxy sistema.
-  const rawIP = req.socket.remoteAddress;
-
-  if (!rawIP || !net.isIP(rawIP)) {
-    return res.status(400).json({
-      error: "IP adresa nije dostupna."
-    });
-  }
-
-  // Ovaj demo bilježi samo činjenicu saglasnosti,
-  // bez čuvanja IP adrese.
   try {
-    await db.query(`
-      CREATE TABLE IF NOT EXISTS consent_events (
-        id BIGSERIAL PRIMARY KEY,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        consent BOOLEAN NOT NULL DEFAULT TRUE
-      )
-    `);
-
     await db.query(
-      "INSERT INTO consent_events (consent) VALUES ($1)",
+      "INSERT INTO visits (consent) VALUES ($1)",
       [true]
     );
 
     res.json({ success: true });
   } catch (error) {
     console.error("Database error:", error.message);
-    res.status(500).json({ error: "Greška baze." });
+
+    res.status(500).json({
+      error: "Greška pri čuvanju podataka."
+    });
   }
 });
 
-// Provjera administratorske lozinke
+// Administratorska provjera
 function authorized(req) {
   const supplied = req.headers.authorization || "";
   const expected = "Bearer " + ADMIN_KEY;
@@ -243,7 +225,8 @@ async function loadData() {
     result.textContent =
       "Ukupno saglasnosti: " + data.total + "\\n\\n" +
       data.events.map((v, i) =>
-        (i + 1) + ". Saglasnost: DA" +
+        (i + 1) + ". Saglasnost: " +
+        (v.consent ? "DA" : "NE") +
         "\\n   Vrijeme: " +
         new Date(v.created_at).toLocaleString()
       ).join("\\n\\n");
@@ -274,7 +257,7 @@ app.get("/admin/data", async (req, res) => {
   try {
     const result = await db.query(`
       SELECT id, created_at, consent
-      FROM consent_events
+      FROM visits
       ORDER BY created_at DESC
     `);
 
@@ -284,11 +267,14 @@ app.get("/admin/data", async (req, res) => {
     });
   } catch (error) {
     console.error("Database error:", error.message);
-    res.status(500).json({ error: "Greška baze." });
+
+    res.status(500).json({
+      error: "Greška pri učitavanju podataka."
+    });
   }
 });
 
-// Pokretanje
+// Pokretanje servera
 initializeDatabase()
   .then(() => {
     app.listen(PORT, "0.0.0.0", () => {
