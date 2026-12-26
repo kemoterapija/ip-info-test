@@ -3,6 +3,11 @@ const express = require("express");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const ADMIN_KEY = process.env.ADMIN_KEY;
+
+app.set("trust proxy", 1);
+
+const visits = [];
 
 app.get("/", (req, res) => {
   res.send(`
@@ -12,47 +17,39 @@ app.get("/", (req, res) => {
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <title>IP Info Test</title>
-      <style>
-        body {
-          background: #10131a;
-          color: white;
-          font-family: Arial;
-          text-align: center;
-          padding: 60px 15px;
-        }
-        .card {
-          background: #202633;
-          padding: 30px;
-          border-radius: 15px;
-          max-width: 400px;
-          margin: auto;
-        }
-        .ip {
-          color: #63a8ff;
-          font-size: 25px;
-          font-weight: bold;
-        }
-      </style>
     </head>
-    <body>
-      <div class="card">
-        <h1>IP Info Test</h1>
-        <p>Ova stranica prikazuje tvoju javnu IP adresu.</p>
-        <p class="ip">${escapeHtml(req.ip || "Nije dostupna")}</p>
-        <p>IP se ne pohranjuje.</p>
-      </div>
+    <body style="background:#10131a;color:white;font-family:Arial;text-align:center;padding:50px">
+      <h1>IP Info Test</h1>
+      <p>Ovaj test evidentira tvoju javnu IP adresu.</p>
+      <p>IP adresa se automatski bilježi pri otvaranju stranice.</p>
+      <p>Rezultat je dostupan administratoru testa.</p>
     </body>
     </html>
   `);
 });
 
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, c => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;",
-    '"': "&quot;", "'": "&#39;"
-  })[c]);
-}
+app.post("/record", (req, res) => {
+  const ip = req.ip;
+
+  visits.push({
+    ip,
+    time: new Date().toISOString()
+  });
+
+  res.json({ success: true });
+});
+
+app.get("/admin", (req, res) => {
+  if (!ADMIN_KEY || req.query.key !== ADMIN_KEY) {
+    return res.status(403).send("Pristup odbijen");
+  }
+
+  res.json({
+    total: visits.length,
+    visits
+  });
+});
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log("Server pokrenut na portu " + PORT);
+  console.log("Server running on port " + PORT);
 });
