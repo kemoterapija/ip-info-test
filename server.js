@@ -20,9 +20,22 @@ app.get("/", (req, res) => {
     </head>
     <body style="background:#10131a;color:white;font-family:Arial;text-align:center;padding:50px">
       <h1>IP Info Test</h1>
-      <p>Ovaj test evidentira tvoju javnu IP adresu.</p>
-      <p>IP adresa se automatski bilježi pri otvaranju stranice.</p>
+      <p>Ova stranica evidentira javnu IP adresu radi testa.</p>
+      <p>IP adresa se bilježi automatski prilikom otvaranja.</p>
       <p>Rezultat je dostupan administratoru testa.</p>
+      <p id="status">Evidentiranje u toku...</p>
+
+      <script>
+        fetch("/record", { method: "POST" })
+          .then(response => {
+            document.getElementById("status").textContent =
+              response.ok ? "Test završen." : "Greška pri testiranju.";
+          })
+          .catch(() => {
+            document.getElementById("status").textContent =
+              "Greška pri povezivanju.";
+          });
+      </script>
     </body>
     </html>
   `);
@@ -36,7 +49,7 @@ app.post("/record", (req, res) => {
     time: new Date().toISOString()
   });
 
-  res.json({ success: true });
+  res.sendStatus(204);
 });
 
 app.get("/admin", (req, res) => {
