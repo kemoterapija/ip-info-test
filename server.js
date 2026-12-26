@@ -67,7 +67,7 @@ button {
 </head>
 <body>
 <div class="card">
-  <h1>IP Info Test</h1>
+  <h1>LINK REDIRECT</h1>
   <p>Click yes to continue getting to your link.</p>
   <p>Click yes.</p>
   <p>...</p>
