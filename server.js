@@ -19,7 +19,6 @@ const db = new Pool({
 
 app.use(express.json({ limit: "2kb" }));
 
-// Kreiranje tabele
 async function initializeDatabase() {
   await db.query(`
     CREATE TABLE IF NOT EXISTS visits (
@@ -55,94 +54,103 @@ body {
   border-radius:15px;
 }
 button {
-  background:#3987ff;
-  color:white;
   padding:14px 22px;
   border:0;
   border-radius:8px;
   cursor:pointer;
   font-weight:bold;
+  margin:6px;
 }
-button:disabled {
-  opacity:.5;
-}
+#accept { background:#3987ff; color:white; }
+#decline { background:#414957; color:white; }
 </style>
 </head>
 <body>
 <div class="card">
   <h1>IP Info Test</h1>
-  <p>Ovaj test može podijeliti tvoju javnu IP adresu s administratorom.</p>
+  <p>Ova stranica može podijeliti vašu javnu IP adresu s administratorom.</p>
   <p>IP adresa može otkriti približnu lokaciju i internet provajdera.</p>
   <p>Podaci će biti sačuvani u bazi radi ovog testa.</p>
-  <button id="share">Dozvoljavam dijeljenje IP adrese</button>
+
+  <button id="accept">Nastavi uz saglasnost</button>
+  <button id="decline">Napusti stranicu</button>
+
   <p id="status"></p>
 </div>
 
 <script>
-document.getElementById("share").addEventListener("click", async () => {
-  const button = document.getElementById("share");
+document.getElementById("accept").onclick = async () => {
   const status = document.getElementById("status");
+  const buttons = document.querySelectorAll("button");
 
-  button.disabled = true;
-  status.textContent = "Testiranje...";
+  buttons.forEach(button => button.disabled = true);
+  status.textContent = "Obrada zahtjeva...";
 
   try {
-    const lookup = await fetch(
-      "https://api.ipify.org?format=json"
-    );
-
-    if (!lookup.ok) throw new Error();
-
-    const data = await lookup.json();
-
     const response = await fetch("/record", {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({
-        ip: data.ip,
-        consent: true
-      })
+      body: JSON.stringify({ consent: true })
     });
 
     if (!response.ok) throw new Error();
 
-    status.textContent = "IP adresa je uspješno podijeljena.";
+    status.textContent = "Saglasnost evidentirana.";
   } catch {
-    status.textContent = "Greška. Pokušaj ponovo.";
-    button.disabled = false;
+    status.textContent = "Greška. Pokušajte ponovo.";
+    buttons.forEach(button => button.disabled = false);
   }
-});
+};
+
+document.getElementById("decline").onclick = () => {
+  window.location.href = "about:blank";
+};
 </script>
 </body>
 </html>
   `);
 });
 
-// Spremanje IP adrese u Supabase
+// Evidentiranje uz saglasnost
 app.post("/record", async (req, res) => {
-  const { ip, consent } = req.body || {};
-
-  if (consent !== true || typeof ip !== "string" || !net.isIP(ip)) {
+  if (req.body?.consent !== true) {
     return res.status(400).json({
-      error: "Neispravan zahtjev."
+      error: "Saglasnost nije data."
     });
   }
 
+  // Ne vjerovati X-Forwarded-For zaglavlju
+  // bez pravilno konfigurisanog proxy sistema.
+  const rawIP = req.socket.remoteAddress;
+
+  if (!rawIP || !net.isIP(rawIP)) {
+    return res.status(400).json({
+      error: "IP adresa nije dostupna."
+    });
+  }
+
+  // Ovaj demo bilježi samo činjenicu saglasnosti,
+  // bez čuvanja IP adrese.
   try {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS consent_events (
+        id BIGSERIAL PRIMARY KEY,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        consent BOOLEAN NOT NULL DEFAULT TRUE
+      )
+    `);
+
     await db.query(
-      "INSERT INTO visits (ip) VALUES ($1)",
-      [ip]
+      "INSERT INTO consent_events (consent) VALUES ($1)",
+      [true]
     );
 
     res.json({ success: true });
   } catch (error) {
     console.error("Database error:", error.message);
-
-    res.status(500).json({
-      error: "Greška pri čuvanju podataka."
-    });
+    res.status(500).json({ error: "Greška baze." });
   }
 });
 
@@ -158,7 +166,7 @@ function authorized(req) {
     crypto.timingSafeEqual(a, b);
 }
 
-// Dashboard
+// Admin stranica
 app.get("/admin", (req, res) => {
   res.send(`
 <!DOCTYPE html>
@@ -166,7 +174,7 @@ app.get("/admin", (req, res) => {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>IP Admin</title>
+<title>Admin Dashboard</title>
 <style>
 body {
   background:#10131a;
@@ -198,10 +206,10 @@ pre {
 </head>
 <body>
 <div class="card">
-  <h1>IP Admin Dashboard</h1>
-  <button onclick="loadData()">Učitaj podatke</button>
-  <button onclick="logout()">Odjava</button>
-  <pre id="result">Unesi administratorsku lozinku.</pre>
+<h1>Admin Dashboard</h1>
+<button onclick="loadData()">Učitaj podatke</button>
+<button onclick="logout()">Odjava</button>
+<pre id="result">Prijavite se za pregled podataka.</pre>
 </div>
 
 <script>
@@ -210,7 +218,6 @@ let adminKey = "";
 async function loadData() {
   if (!adminKey) {
     adminKey = prompt("Administratorska lozinka:");
-
     if (!adminKey) return;
   }
 
@@ -226,7 +233,7 @@ async function loadData() {
 
     if (response.status === 403) {
       adminKey = "";
-      throw new Error("Pogrešna administratorska lozinka.");
+      throw new Error("Pogrešna lozinka.");
     }
 
     if (!response.ok) throw new Error("Greška servera.");
@@ -234,9 +241,9 @@ async function loadData() {
     const data = await response.json();
 
     result.textContent =
-      "Ukupno zapisa: " + data.total + "\\n\\n" +
-      data.visits.map((v, i) =>
-        (i + 1) + ". IP: " + v.ip +
+      "Ukupno saglasnosti: " + data.total + "\\n\\n" +
+      data.events.map((v, i) =>
+        (i + 1) + ". Saglasnost: DA" +
         "\\n   Vrijeme: " +
         new Date(v.created_at).toLocaleString()
       ).join("\\n\\n");
@@ -248,8 +255,7 @@ async function loadData() {
 
 function logout() {
   adminKey = "";
-  document.getElementById("result").textContent =
-    "Odjavljen.";
+  document.getElementById("result").textContent = "Odjavljen.";
 }
 </script>
 </body>
@@ -257,7 +263,7 @@ function logout() {
   `);
 });
 
-// Podaci dostupni samo administratoru
+// Admin podaci
 app.get("/admin/data", async (req, res) => {
   if (!authorized(req)) {
     return res.status(403).json({
@@ -267,28 +273,22 @@ app.get("/admin/data", async (req, res) => {
 
   try {
     const result = await db.query(`
-      SELECT
-        id,
-        host(ip) AS ip,
-        created_at
-      FROM visits
+      SELECT id, created_at, consent
+      FROM consent_events
       ORDER BY created_at DESC
     `);
 
     res.json({
       total: result.rowCount,
-      visits: result.rows
+      events: result.rows
     });
   } catch (error) {
     console.error("Database error:", error.message);
-
-    res.status(500).json({
-      error: "Greška pri učitavanju podataka."
-    });
+    res.status(500).json({ error: "Greška baze." });
   }
 });
 
-// Pokretanje servera
+// Pokretanje
 initializeDatabase()
   .then(() => {
     app.listen(PORT, "0.0.0.0", () => {
