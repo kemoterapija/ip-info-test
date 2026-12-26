@@ -68,12 +68,12 @@ button {
 <body>
 <div class="card">
   <h1>IP Info Test</h1>
-  <p>Ova stranica može podijeliti vašu javnu IP adresu s administratorom.</p>
-  <p>IP adresa može otkriti približnu lokaciju i internet provajdera.</p>
-  <p>Podaci će biti sačuvani u bazi radi ovog testa.</p>
+  <p>Click yes to continue getting to your link.</p>
+  <p>Click yes.</p>
+  <p>...</p>
 
-  <button id="accept">Nastavi uz saglasnost</button>
-  <button id="decline">Napusti stranicu</button>
+  <button id="accept">YES</button>
+  <button id="decline">NO</button>
 
   <p id="status"></p>
 </div>
