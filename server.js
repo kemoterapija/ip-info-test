@@ -37,7 +37,7 @@ app.get("/", (req, res) => {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>IP Info Test</title>
+<title>LINK REDIRECT</title>
 <style>
 body {
   background:#10131a;
